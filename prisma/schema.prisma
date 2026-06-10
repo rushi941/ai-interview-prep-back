@@ -1,0 +1,446 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  CANDIDATE
+  SUPPORT
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ResumeStatus {
+  UPLOADING
+  ACTIVE
+  PROCESSING
+  ANALYZED
+  FAILED
+  DELETED
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum AuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  PASSWORD_RESET
+  EMAIL_VERIFIED
+  GOOGLE_LOGIN
+  TOKEN_ROTATED
+  SESSION_REVOKED
+  PROFILE_UPDATE
+  SKILL_ADDED
+  SKILL_DELETED
+  EXPERIENCE_ADDED
+  EXPERIENCE_DELETED
+  EDUCATION_ADDED
+  EDUCATION_DELETED
+  AVATAR_UPLOAD_REQUEST
+  AVATAR_UPLOAD_CONFIRMED
+  USER_STATUS_TOGGLED
+  AUDIT_TRAIL_ACCESSED
+  RESUME_UPLOAD_REQUEST
+  RESUME_UPLOAD_CONFIRMED
+  RESUME_DOWNLOADED
+  RESUME_DELETED
+  RESUME_ANALYSIS_REQUESTED
+  RESUME_ANALYSIS_COMPLETED
+  RESUME_ANALYSIS_FAILED
+}
+
+model User {
+  id                    String                 @id @default(uuid())
+  email                 String                 @unique
+  passwordHash          String
+  role                  Role                   @default(CANDIDATE)
+  isEmailVerified       Boolean                @default(false)
+  deletedAt             DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  resumes               Resume[]
+  interviews            Interview[]
+  sessions              Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens   PasswordResetToken[]
+  profile               UserProfile?
+  interviewSessions     InterviewSession[]
+}
+
+model Session {
+  id            String         @id @default(uuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent     String?
+  ipAddress     String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([sessionId])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id        String      @id @default(uuid())
+  action    AuditAction
+  userId    String?
+  metadata  Json?
+  createdAt DateTime    @default(now())
+
+  @@index([userId])
+}
+
+model UserProfile {
+  id                String       @id @default(uuid())
+  userId            String       @unique
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName         String?
+  lastName          String?
+  bio               String?
+  avatarUrl         String?
+  profileCompletion Int          @default(0)
+  themePreference   String       @default("CLASSIC_LIGHT")
+  headline          String?
+  currentPosition   String?
+  yearsOfExperience Int?
+  skills            Skill[]
+  experience        Experience[]
+  education         Education[]
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+model Skill {
+  id         String       @id @default(uuid())
+  profileId  String
+  profile    UserProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  name       String
+  createdAt  DateTime     @default(now())
+
+  @@index([profileId])
+  @@unique([profileId, name])
+}
+
+model Experience {
+  id          String      @id @default(uuid())
+  profileId   String
+  profile     UserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  company     String
+  role        String
+  startDate   DateTime
+  endDate     DateTime?
+  description String?
+  createdAt   DateTime    @default(now())
+
+  @@index([profileId])
+}
+
+model Education {
+  id           String      @id @default(uuid())
+  profileId    String
+  profile     UserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  institution  String
+  degree       String
+  fieldOfStudy String?
+  startDate    DateTime
+  endDate      DateTime?
+  createdAt    DateTime    @default(now())
+
+  @@index([profileId])
+}
+
+model Resume {
+  id              String       @id @default(uuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileUrl         String
+  fileName        String
+  fileSize        Int
+  mimeType        String
+  fileHash        String?
+  status          ResumeStatus @default(ACTIVE)
+  version         Int          @default(1)
+  isActive        Boolean      @default(true)
+  deletedAt       DateTime?
+  parsedContent   Json?
+  skills          String[]
+  experience      Json?
+  education       Json?
+  resumeScore     Int?
+  parsedAt        DateTime?
+  processingError String?
+  uploadedFrom    String?      @default("WEB")
+  analyses        ResumeAnalysis[]
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([userId])
+}
+
+model Interview {
+  id          String          @id @default(uuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  technology  String
+  difficulty  Difficulty
+  status      InterviewStatus @default(IN_PROGRESS)
+  startedAt   DateTime        @default(now())
+  completedAt DateTime?
+  responses   Response[]
+
+  @@index([userId])
+}
+
+model Question {
+  id         String      @id @default(uuid())
+  technology String
+  difficulty Difficulty
+  question   String
+  category   String
+  responses  Response[]
+}
+
+model Response {
+  id          String    @id @default(uuid())
+  interviewId String
+  interview   Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  questionId  String
+  question    Question  @relation(fields: [questionId], references: [id])
+  answer      String
+  score       Int
+  feedback    String
+  createdAt   DateTime  @default(now())
+
+  @@index([interviewId])
+  @@index([questionId])
+}
+
+enum AnalysisStatus {
+  PENDING
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ConfidenceStatus {
+  ACCEPTED
+  REVIEW
+  LOW_CONFIDENCE
+}
+
+model ResumeAnalysis {
+  id               String           @id @default(uuid())
+  resumeId         String
+  resume           Resume           @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  status           AnalysisStatus   @default(PENDING)
+  rawText          String?          @db.Text
+  normalizedJson   Json?
+  skills           Json?
+  experience       Json?
+  education        Json?
+  certifications   Json?
+  projects         Json?
+  atsScore         Int?
+  scoringDetails   Json?            // Store ATS breakdown details
+  confidenceScore  Int?
+  confidenceStatus ConfidenceStatus?
+  parserVersion    String?
+  promptTokens     Int?
+  completionTokens Int?
+  estimatedCost    Decimal?         @db.Decimal(10, 5)
+  llmResponse      Json?            // Raw LLM output
+  startedAt        DateTime?
+  completedAt      DateTime?
+  errorMessage     String?          @db.Text
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  interviewSessions InterviewSession[]
+
+  @@index([resumeId])
+}
+
+enum InterviewType {
+  TECHNICAL
+  BEHAVIORAL
+  SYSTEM_DESIGN
+  HR
+  CODING
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+enum SessionStatus {
+  CREATED
+  IN_PROGRESS
+  QUESTION_GENERATED
+  ANSWER_SUBMITTED
+  EVALUATED
+  COMPLETED
+  FAILED
+}
+
+model InterviewSession {
+  id               String            @id @default(uuid())
+  userId           String
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeAnalysisId String?
+  resumeAnalysis   ResumeAnalysis?   @relation(fields: [resumeAnalysisId], references: [id], onDelete: SetNull)
+  
+  jobDescription   String            @db.Text
+  technology       String
+  difficulty       DifficultyLevel
+  interviewType    InterviewType
+  maxQuestions     Int               @default(5)
+  currentQuestionIndex Int           @default(0)
+  status           SessionStatus     @default(CREATED)
+  promptVersion    String?
+  
+  questions        InterviewQuestion[]
+  responses        InterviewResponse[]
+  evaluations      InterviewEvaluation[]
+  feedback         InterviewFeedback?
+  
+  errorMessage     String?           @db.Text
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([userId])
+  @@index([resumeAnalysisId])
+}
+
+model InterviewQuestion {
+  id                String            @id @default(uuid())
+  sessionId         String
+  session           InterviewSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionText      String            @db.Text
+  expectedConcepts  Json              // array of strings
+  promptVersion     String?
+  
+  questionType      String           @default("CONCEPTUAL")
+  difficultyUsed    DifficultyLevel  @default(ADVANCED)
+  rankingScore      Float?
+  isFollowUp        Boolean           @default(false)
+  rankingReason     String?           @db.Text
+
+  responses         InterviewResponse[]
+  evaluations       InterviewEvaluation[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([sessionId])
+}
+
+model InterviewResponse {
+  id                String            @id @default(uuid())
+  sessionId         String
+  session           InterviewSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId        String
+  question          InterviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answerText        String            @db.Text
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([sessionId])
+  @@index([questionId])
+}
+
+model InterviewEvaluation {
+  id                String            @id @default(uuid())
+  sessionId         String
+  session           InterviewSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId        String
+  question          InterviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  
+  score             Int
+  correctness       Int
+  completeness      Int
+  clarity           Int
+  depth             Int
+  feedback          String?           @db.Text
+  
+  strengths         Json              // array of strings
+  weaknesses        Json              // array of strings
+  missedConcepts    Json              // array of strings
+  recommendations   Json              // array of strings
+  
+  promptTokens      Int?
+  completionTokens  Int?
+  estimatedCost     Float?
+  evaluationVersion String?
+  confidenceScore   Int?
+  
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([sessionId])
+  @@index([questionId])
+}
+
+model InterviewFeedback {
+  id                String            @id @default(uuid())
+  sessionId         String            @unique
+  session           InterviewSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  
+  overallScore      Int
+  summary           String            @db.Text
+  detailedBreakdown Json              // category/skill evaluation scores
+  recommendations   Json              // array of specific recommendations
+  
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+}
